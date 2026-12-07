@@ -18,6 +18,23 @@ SOUP_ONLY_ADDONS = "ulearn5.blanquerna"
 SOUP_SKIPPED_KEYS = ("id", "username")
 
 
+def plain_key_properties(properties, skipped_keys=()):
+    """Return ``{property id: json value}`` without translating the keys.
+
+    Keys can be i18n Messages (msgid = property id). ``json_compatible`` on
+    the whole mapping would translate them to localized titles, and fields
+    that share a title (``company_sector`` / ``company_sector_2`` /
+    ``company_sector_3``, ``company_name*``, ``company_url*``,
+    ``company_initial_date*`` in enginyersbcn) would overwrite each other.
+    So force the keys to plain text ids and only convert the values.
+    """
+    return dict(
+        (u"%s" % key, json_compatible(value))
+        for key, value in properties.items()
+        if key not in skipped_keys
+    )
+
+
 class ExportUserCatalog(BaseExport):
     """Export user directory data for uShare6 migration (``export_user_catalog.json``)."""
 
@@ -37,14 +54,8 @@ class ExportUserCatalog(BaseExport):
             userid = str(record.attrs.get("id", "") or "")
             if not userid:
                 continue
-            # Keys can be i18n Messages (msgid = property id); json_compatible
-            # would translate them to localized titles and merge collisions
-            # (phone / office_phone), so force them to plain text ids and
-            # only convert the values.
-            properties = dict(
-                (u"%s" % key, json_compatible(value))
-                for key, value in record.attrs.items()
-                if key not in SOUP_SKIPPED_KEYS
+            properties = plain_key_properties(
+                record.attrs, skipped_keys=SOUP_SKIPPED_KEYS
             )
             result.append({"id": userid, "properties": properties})
             if not number % 1000:
@@ -70,9 +81,10 @@ class ExportUserCatalog(BaseExport):
             try:
                 properties = get_all_user_properties(user)
                 result.append(
-                    json_compatible(
-                        {"id": user.id, "properties": properties}
-                    )
+                    {
+                        "id": u"%s" % user.id,
+                        "properties": plain_key_properties(properties),
+                    }
                 )
             except Exception:
                 logger.exception(
@@ -105,9 +117,10 @@ class ExportUserCatalog(BaseExport):
             try:
                 properties = get_all_user_properties(user)
                 result.append(
-                    json_compatible(
-                        {"id": user.id, "properties": properties}
-                    )
+                    {
+                        "id": u"%s" % user.id,
+                        "properties": plain_key_properties(properties),
+                    }
                 )
             except Exception:
                 logger.exception(
