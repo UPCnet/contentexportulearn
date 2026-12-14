@@ -52,6 +52,9 @@ def download(self, data):
             portal = api.portal.get()
             directory_import = cfg.clienthome + "/import"
             directory = cfg.clienthome + "/import/" + portal.id
+            # Hasta ahora la creaba export_content: un export suelto fallaba con IOError
+            if not os.path.exists(directory):
+                os.makedirs(directory)
         filepath = os.path.join(directory, filename)
         with open(filepath, "w") as f:
             json.dump(data, f, sort_keys=True, indent=4)

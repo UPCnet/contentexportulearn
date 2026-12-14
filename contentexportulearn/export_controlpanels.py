@@ -24,6 +24,35 @@ import requests
 
 logger = logging.getLogger(__name__)
 
+# Paneles de un cliente: solo se exportan si el sitio tiene sus registros (si no, el
+# import avisaba de campos vacíos, como el de blanquerna en medichem).
+CLIENT_PANELS = {
+    "ulearn5.collectivemsal.controlpanel.ICollectiveMsalSettings": (
+        "name_id_tokens_claims", "is_email"),
+    "ulearn5.medichem.controlpanel.IMedichemSettings": (
+        "url_cornestone", "cookie", "clientId", "clientSecret"),
+}
+
+# Plugin del login de Microsoft (ZMI acl_users/acl_msal)
+MSAL_PLUGIN_PROPERTIES = (
+    "CLIENT_ID", "CLIENT_SECRET", "AUTHORITY", "REDIRECT_PATH", "SCOPE", "AUTOGROUPS")
+
+
+def registry_panel_values(registry, interface_name, fields):
+    values = {}
+    for field in fields:
+        record = registry.records.get("%s.%s" % (interface_name, field))
+        if record is not None:
+            values[field] = record.value
+    return values
+
+
+def msal_plugin_properties(portal):
+    plugin = portal.acl_users.get("acl_msal")
+    if plugin is None:
+        return None
+    return dict((name, plugin.getProperty(name)) for name in MSAL_PLUGIN_PROPERTIES)
+
 
 class ExportControlpanels(BaseExport):
     """Export various controlpanels
@@ -175,6 +204,14 @@ class ExportControlpanels(BaseExport):
                 api_username=blanquerna_settings.api_username,
                 api_password=blanquerna_settings.api_password,
                 user_demo=blanquerna_settings.user_demo)
+        registry = getUtility(IRegistry)
+        for interface_name, fields in CLIENT_PANELS.items():
+            values = registry_panel_values(registry, interface_name, fields)
+            if values:
+                controlpanel[interface_name] = values
+        msal = msal_plugin_properties(portal)
+        if msal is not None:
+            results["acl_msal"] = json_compatible(msal)
         controlpanel["plone.app.controlpanel.mail.IMailSchema"] = dict(
             smtp_host=getattr(portal.MailHost, 'smtp_host', ''),
             smtp_port=int(getattr(portal.MailHost, 'smtp_port', 25)),
